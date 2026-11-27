@@ -209,6 +209,17 @@ export interface ResultadoAnimalNaData {
   // ao concentrado é medido pelo GMD esperado do concentrado, não pelo
   // ganho total do ciclo (que também inclui o volumoso/pasto).
   ganhoPesoConcentrado: number
+  // ─── Conversão do grão e do pasto (Comparativo de lotes), em kg de MS ─────
+  // Grão: concentrado consumido nos ciclos de confinamento e misto / ganho
+  // real desses ciclos (no misto, só a parte do ganho atribuída ao grão).
+  // Pasto: consumo de pasto (parte não-concentrado da dieta; sem dados de
+  // consumo, PCT_PV_PASTO_PADRAO do peso vivo) nos ciclos de pastagem e na
+  // parte de volumoso do misto / ganho real atribuído ao pasto. Regras no
+  // laço de calcularAnimalNaData.
+  consumoGraoKg: number
+  ganhoGraoKg: number
+  consumoPastoKg: number
+  ganhoPastoKg: number
   // ─── Quebra por etapa (ciclo individual, não só tipo pastagem/confinamento)
   // Chave = `${lote_id}#${numero_do_ciclo}` — usa lote_id no prefixo porque o
   // número do ciclo é reiniciado a cada lote (ciclo 1 do lote A não é o mesmo
@@ -237,7 +248,17 @@ export interface EtapaResultado {
   // (ganhoPeso) continua sendo usado para peso, custos e custo/kg.
   ganhoEsperado: number
   gmdUsaEsperado: boolean
+  // Conversão do grão e do pasto escopada à etapa — ver os campos de mesmo
+  // nome em ResultadoAnimalNaData.
+  consumoGraoKg?: number
+  ganhoGraoKg?: number
+  consumoPastoKg?: number
+  ganhoPastoKg?: number
 }
+
+// Consumo de pasto (kg MS/dia, % do peso vivo) usado na Conversão do pasto
+// quando o dia não tem dados de consumo (ciclo sem dieta ou dieta sem % PV).
+export const PCT_PV_PASTO_PADRAO = 2.5
 
 export interface MovimentoRelevante {
   tipo: string
@@ -640,7 +661,8 @@ export function calcularAnimalNaData(
       ganhoPesoPastagem: 0, ganhoPesoConfinamento: 0, ganhoPesoMisto: 0,
       custoAlimentacaoPastagem: 0, custoAlimentacaoConfinamento: 0, custoAlimentacaoMisto: 0,
       custoOperacionalPastagem: 0, custoOperacionalConfinamento: 0, custoOperacionalMisto: 0,
-      consumoRacaoKg: 0, consumoConcentradoKg: 0, ganhoPesoConcentrado: 0, porEtapa: {},
+      consumoRacaoKg: 0, consumoConcentradoKg: 0, ganhoPesoConcentrado: 0,
+      consumoGraoKg: 0, ganhoGraoKg: 0, consumoPastoKg: 0, ganhoPastoKg: 0, porEtapa: {},
     }
   }
 
@@ -699,6 +721,10 @@ export function calcularAnimalNaData(
   let consumoRacaoKg = 0
   let consumoConcentradoKg = 0
   let ganhoPesoConcentrado = 0
+  let consumoGraoKg = 0
+  let ganhoGraoKg = 0
+  let consumoPastoKg = 0
+  let ganhoPastoKg = 0
   const porEtapa: Record<string, EtapaResultado> = {}
   const obterEtapa = (loteId: string, numero: number, tipoCiclo: 'pastagem' | 'confinamento' | 'misto'): EtapaResultado => {
     const chave = `${loteId}#${numero}`
@@ -707,6 +733,7 @@ export function calcularAnimalNaData(
         lote_id: loteId, numero, tipoCiclo,
         dias: 0, ganhoPeso: 0, consumoRacaoKg: 0, consumoConcentradoKg: 0, ganhoPesoConcentrado: 0,
         custoAlimentacao: 0, custoOperacional: 0, ganhoEsperado: 0, gmdUsaEsperado: false,
+        consumoGraoKg: 0, ganhoGraoKg: 0, consumoPastoKg: 0, ganhoPastoKg: 0,
       }
     }
     return porEtapa[chave]
@@ -765,9 +792,15 @@ export function calcularAnimalNaData(
     // quando o dia está coberto por um (parte do animal pelo peso); senão,
     // estimado por peso x %MS da dieta vigente. Custo de grupo de consumo não
     // traz kg realizado — nesses dias o consumo continua estimado.
+    // Consumo total e de concentrado do dia (kg MS), guardados para a
+    // Conversão do grão/pasto abaixo — null = dia sem dados de consumo.
+    let consumoDiaConv: number | null = null
+    let concentradoDiaConv = 0
     if (infoRacaoRealHoje?.kgMsDia != null) {
       const consumoHoje = infoRacaoRealHoje.kgMsDia * parteDoAnimalNoDia
       const concentradoHoje = (infoRacaoRealHoje.kgMsConcentradoDia ?? 0) * parteDoAnimalNoDia
+      consumoDiaConv = consumoHoje
+      concentradoDiaConv = concentradoHoje
       consumoRacaoKg += consumoHoje
       consumoConcentradoKg += concentradoHoje
       if (etapa) { etapa.consumoRacaoKg += consumoHoje; etapa.consumoConcentradoKg += concentradoHoje }
@@ -780,10 +813,12 @@ export function calcularAnimalNaData(
       }
     } else if (dietaInfoDia?.pct_consumo_pv_ms != null) {
       const consumoHoje = peso * (dietaInfoDia.pct_consumo_pv_ms / 100)
+      consumoDiaConv = consumoHoje
       consumoRacaoKg += consumoHoje
       if (etapa) etapa.consumoRacaoKg += consumoHoje
       if (dietaInfoDia.pct_concentrado != null) {
         const concentradoHoje = consumoHoje * (dietaInfoDia.pct_concentrado / 100)
+        concentradoDiaConv = concentradoHoje
         consumoConcentradoKg += concentradoHoje
         if (etapa) etapa.consumoConcentradoKg += concentradoHoje
 
@@ -800,6 +835,47 @@ export function calcularAnimalNaData(
           if (etapa) etapa.ganhoPesoConcentrado += gmdConcentradoHoje
         }
       }
+    }
+
+    // ─── Conversão do grão e do pasto (decisões com o produtor) ────────────
+    // - pastagem: tudo vai para o pasto; consumo = parte não-concentrado da
+    //   dieta, ou PCT_PV_PASTO_PADRAO do peso vivo sem dados de consumo.
+    // - confinamento: só dias com concentrado; concentrado e ganho real
+    //   inteiro vão para o grão.
+    // - misto: concentrado vai para o grão com o ganho do GMD esperado do
+    //   concentrado da dieta (limitado ao ganho real do dia); sem esse GMD,
+    //   o ganho é dividido pela proporção concentrado / consumo total. O
+    //   volumoso da dieta e o restante do ganho vão para o pasto. Sem dados
+    //   de consumo, o dia segue a regra da pastagem.
+    let consumoGraoHoje = 0, ganhoGraoHoje = 0, consumoPastoHoje = 0, ganhoPastoHoje = 0
+    if (tipoCiclo === 'pastagem' || (tipoCiclo === 'misto' && consumoDiaConv == null)) {
+      consumoPastoHoje = consumoDiaConv != null
+        ? Math.max(0, consumoDiaConv - concentradoDiaConv)
+        : peso * (PCT_PV_PASTO_PADRAO / 100)
+      ganhoPastoHoje = ganhoHoje
+    } else if (tipoCiclo === 'misto' && consumoDiaConv != null) {
+      if (concentradoDiaConv > 0) {
+        consumoGraoHoje = concentradoDiaConv
+        const gmdConcentradoDieta = dietaInfoDia?.gmd_esperado_concentrado ?? null
+        ganhoGraoHoje = gmdConcentradoDieta != null
+          ? Math.max(0, Math.min(gmdConcentradoDieta, ganhoHoje))
+          : (consumoDiaConv > 0 ? ganhoHoje * (concentradoDiaConv / consumoDiaConv) : 0)
+      }
+      consumoPastoHoje = Math.max(0, consumoDiaConv - concentradoDiaConv)
+      ganhoPastoHoje = ganhoHoje - ganhoGraoHoje
+    } else if (tipoCiclo === 'confinamento' && concentradoDiaConv > 0) {
+      consumoGraoHoje = concentradoDiaConv
+      ganhoGraoHoje = ganhoHoje
+    }
+    consumoGraoKg += consumoGraoHoje
+    ganhoGraoKg += ganhoGraoHoje
+    consumoPastoKg += consumoPastoHoje
+    ganhoPastoKg += ganhoPastoHoje
+    if (etapa) {
+      etapa.consumoGraoKg = (etapa.consumoGraoKg ?? 0) + consumoGraoHoje
+      etapa.ganhoGraoKg = (etapa.ganhoGraoKg ?? 0) + ganhoGraoHoje
+      etapa.consumoPastoKg = (etapa.consumoPastoKg ?? 0) + consumoPastoHoje
+      etapa.ganhoPastoKg = (etapa.ganhoPastoKg ?? 0) + ganhoPastoHoje
     }
 
     // Custo real de ração do dia (resolvido acima). Substitui o cálculo
@@ -888,7 +964,8 @@ export function calcularAnimalNaData(
     ganhoPesoPastagem, ganhoPesoConfinamento, ganhoPesoMisto,
     custoAlimentacaoPastagem, custoAlimentacaoConfinamento, custoAlimentacaoMisto,
     custoOperacionalPastagem, custoOperacionalConfinamento, custoOperacionalMisto,
-    consumoRacaoKg, consumoConcentradoKg, ganhoPesoConcentrado, porEtapa,
+    consumoRacaoKg, consumoConcentradoKg, ganhoPesoConcentrado,
+    consumoGraoKg, ganhoGraoKg, consumoPastoKg, ganhoPastoKg, porEtapa,
   }
 }
 

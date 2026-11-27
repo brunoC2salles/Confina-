@@ -741,7 +741,7 @@ export const FERRAMENTAS: Ferramenta[] = [
   L({
     name: 'comparativo_lotes',
     title: 'Comparativo de lotes',
-    description: 'Coloca lotes (ou fornecedores) lado a lado: peso médio, GMD, conversão (concentrado / ganho atribuído ao concentrado), custo por kg ganho, valor investido, lucro e margem. aba ativos: projeção (lucro com preço esperado); vendidos: realizado. Com ciclos, traz também o recorte só daqueles ciclos.',
+    description: 'Coloca lotes (ou fornecedores) lado a lado: peso médio, GMD, conversão do grão (concentrado / ganho real dos ciclos com grão; no misto, só a parte do ganho atribuída ao grão) e conversão do pasto (consumo de pasto em MS / ganho atribuído ao pasto), custo por kg ganho, valor investido, lucro e margem. aba ativos: projeção (lucro com preço esperado); vendidos: realizado. Com ciclos, traz também o recorte só daqueles ciclos.',
     inputSchema: s.obj({
       aba: s.opcoes('ativos ou vendidos', ['ativos', 'vendidos']),
       agrupar_por: s.opcoes('lote (padrão) ou fornecedor', ['lote', 'fornecedor']),

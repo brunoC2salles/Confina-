@@ -232,6 +232,12 @@ const hojeStrComparativo = () => new Date().toISOString().split('T')[0]
 // vinculado à compra — nunca colide com um UUID real de parceiro.
 export const SEM_FORNECEDOR = '__sem_fornecedor__'
 
+// Conversão (kg MS consumido / kg ganho) do grão ou do pasto — "—" (null)
+// quando não houve consumo ou ganho positivo, nunca 0,00. Regras de
+// atribuição de consumo e ganho em calcularAnimalNaData (custoAnimal.ts).
+const razaoConversao = (consumo: number, ganho: number): number | null =>
+  consumo > 0 && ganho > 0 ? consumo / ganho : null
+
 // ─── Linha: lotes (ou fornecedores, conforme agrupamento) com animais ainda
 // ativos (peso/GMD/custo atuais, lucro é projeção) ───────────────────────
 export interface LinhaComparativoAtivo {
@@ -241,7 +247,8 @@ export interface LinhaComparativoAtivo {
   qtd: number
   pesoMedio: number
   gmdMedio: number
-  conversao: number | null
+  conversaoGrao: number | null
+  conversaoPasto: number | null
   custoPorKg: number | null
   valorCompraTotal: number
   custoAcumuladoTotal: number
@@ -257,7 +264,8 @@ export interface LinhaComparativoVendido {
   qtd: number
   pesoMedioVenda: number
   gmdMedio: number
-  conversao: number | null
+  conversaoGrao: number | null
+  conversaoPasto: number | null
   custoPorKg: number | null
   lucroTotal: number
   margemPct: number | null
@@ -275,14 +283,17 @@ export interface LinhaComparativoCiclo {
   diasMedio: number
   ganhoMedio: number
   gmdMedio: number
-  conversao: number | null
+  conversaoGrao: number | null
+  conversaoPasto: number | null
   custoAlimMedio: number
   custoOpMedio: number
   custoPorKg: number | null
-  // Somas brutas de concentrado — só pra linha de média ponderada (conversão
+  // Somas brutas de grão e pasto — só pra linha de média ponderada (conversão
   // geral precisa das somas, não da média das conversões de cada lote).
-  consumoConcSoma: number
-  ganhoConcentradoSoma: number
+  consumoGraoSoma: number
+  ganhoGraoSoma: number
+  consumoPastoSoma: number
+  ganhoPastoSoma: number
   // Soma do ganho usado no GMD (esperado na etapa vigente sem GMD real
   // válido — ver EtapaResultado.gmdUsaEsperado) — só pra linha de média.
   ganhoGmdSoma: number
@@ -299,8 +310,10 @@ export interface VendidoComparativoRaw {
   pesoEntrada: number
   dataEntrada: string
   peso: number
-  consumoConcKg: number
-  ganhoConcentradoKg: number
+  consumoGraoKg: number
+  ganhoGraoKg: number
+  consumoPastoKg: number
+  ganhoPastoKg: number
   custoAtribuido: number
   lucro: number
   valor: number
@@ -357,7 +370,7 @@ export function agregarComparativoAtivos(
 
   const grupos: Record<string, {
     qtd: number; pesoSoma: number; gmdSoma: number; ganhoSoma: number
-    consumoConcSoma: number; ganhoConcentradoSoma: number
+    consumoGraoSoma: number; ganhoGraoSoma: number; consumoPastoSoma: number; ganhoPastoSoma: number
     custoAlimSoma: number; custoOpSoma: number; custoVarSoma: number
     valorCompraSoma: number; receitaLiquidaSoma: number; custoTotalSoma: number
   }> = {}
@@ -370,7 +383,7 @@ export function agregarComparativoAtivos(
     const chave = agruparPor === 'lote' ? a.lote_atual_id : (fornecedorId ?? SEM_FORNECEDOR)
     const g = grupos[chave] ??= {
       qtd: 0, pesoSoma: 0, gmdSoma: 0, ganhoSoma: 0,
-      consumoConcSoma: 0, ganhoConcentradoSoma: 0,
+      consumoGraoSoma: 0, ganhoGraoSoma: 0, consumoPastoSoma: 0, ganhoPastoSoma: 0,
       custoAlimSoma: 0, custoOpSoma: 0, custoVarSoma: 0,
       valorCompraSoma: 0, receitaLiquidaSoma: 0, custoTotalSoma: 0,
     }
@@ -382,8 +395,10 @@ export function agregarComparativoAtivos(
     g.pesoSoma += r.peso
     g.gmdSoma += r.gmdMedio
     g.ganhoSoma += ganho
-    g.consumoConcSoma += r.consumoConcentradoKg
-    g.ganhoConcentradoSoma += r.ganhoPesoConcentrado
+    g.consumoGraoSoma += r.consumoGraoKg
+    g.ganhoGraoSoma += r.ganhoGraoKg
+    g.consumoPastoSoma += r.consumoPastoKg
+    g.ganhoPastoSoma += r.ganhoPastoKg
     g.custoAlimSoma += r.custoAlimentacao
     g.custoOpSoma += r.custoOperacional
     g.custoVarSoma += custoVar
@@ -410,11 +425,8 @@ export function agregarComparativoAtivos(
       qtd: g.qtd,
       pesoMedio: g.qtd > 0 ? g.pesoSoma / g.qtd : 0,
       gmdMedio: g.qtd > 0 ? g.gmdSoma / g.qtd : 0,
-      // Conversão = kg concentrado consumido / kg ganho ATRIBUÍDO ao
-      // concentrado (não o ganho total do ciclo) — decisão tomada com o
-      // produtor. consumoConcSoma > 0 exige que o lote de fato consuma
-      // concentrado (senão "—", nunca 0,00, para pastagem pura).
-      conversao: (g.consumoConcSoma > 0 && g.ganhoConcentradoSoma > 0) ? g.consumoConcSoma / g.ganhoConcentradoSoma : null,
+      conversaoGrao: razaoConversao(g.consumoGraoSoma, g.ganhoGraoSoma),
+      conversaoPasto: razaoConversao(g.consumoPastoSoma, g.ganhoPastoSoma),
       custoPorKg: g.ganhoSoma > 0 ? (g.custoAlimSoma + g.custoOpSoma) / g.ganhoSoma : null,
       valorCompraTotal: g.valorCompraSoma,
       custoAcumuladoTotal: g.custoAlimSoma + g.custoOpSoma + g.custoVarSoma,
@@ -442,7 +454,7 @@ export function agregarComparativoPorCiclo(
 
   const grupos: Record<string, {
     qtd: number; diasSoma: number; ganhoSoma: number; ganhoGmdSoma: number
-    consumoConcSoma: number; ganhoConcentradoSoma: number
+    consumoGraoSoma: number; ganhoGraoSoma: number; consumoPastoSoma: number; ganhoPastoSoma: number
     custoAlimSoma: number; custoOpSoma: number
   }> = {}
 
@@ -453,14 +465,16 @@ export function agregarComparativoPorCiclo(
     const etapas = Object.values(r.porEtapa).filter(e => ciclosSelecionados.has(e.numero))
     if (etapas.length === 0) continue
 
-    const g = grupos[a.lote_atual_id] ??= { qtd: 0, diasSoma: 0, ganhoSoma: 0, ganhoGmdSoma: 0, consumoConcSoma: 0, ganhoConcentradoSoma: 0, custoAlimSoma: 0, custoOpSoma: 0 }
+    const g = grupos[a.lote_atual_id] ??= { qtd: 0, diasSoma: 0, ganhoSoma: 0, ganhoGmdSoma: 0, consumoGraoSoma: 0, ganhoGraoSoma: 0, consumoPastoSoma: 0, ganhoPastoSoma: 0, custoAlimSoma: 0, custoOpSoma: 0 }
     g.qtd += 1
     for (const e of etapas) {
       g.diasSoma += e.dias
       g.ganhoSoma += e.ganhoPeso
       g.ganhoGmdSoma += e.gmdUsaEsperado ? e.ganhoEsperado : e.ganhoPeso
-      g.consumoConcSoma += e.consumoConcentradoKg
-      g.ganhoConcentradoSoma += e.ganhoPesoConcentrado
+      g.consumoGraoSoma += e.consumoGraoKg ?? 0
+      g.ganhoGraoSoma += e.ganhoGraoKg ?? 0
+      g.consumoPastoSoma += e.consumoPastoKg ?? 0
+      g.ganhoPastoSoma += e.ganhoPastoKg ?? 0
       g.custoAlimSoma += e.custoAlimentacao
       g.custoOpSoma += e.custoOperacional
     }
@@ -472,14 +486,15 @@ export function agregarComparativoPorCiclo(
     diasMedio: g.qtd > 0 ? g.diasSoma / g.qtd : 0,
     ganhoMedio: g.qtd > 0 ? g.ganhoSoma / g.qtd : 0,
     gmdMedio: g.diasSoma > 0 ? g.ganhoGmdSoma / g.diasSoma : 0,
-    // Conversão = kg concentrado / kg ganho ATRIBUÍDO ao concentrado (ver
-    // mesma decisão na tabela de lotes ativos, acima).
-    conversao: (g.consumoConcSoma > 0 && g.ganhoConcentradoSoma > 0) ? g.consumoConcSoma / g.ganhoConcentradoSoma : null,
+    conversaoGrao: razaoConversao(g.consumoGraoSoma, g.ganhoGraoSoma),
+    conversaoPasto: razaoConversao(g.consumoPastoSoma, g.ganhoPastoSoma),
     custoAlimMedio: g.qtd > 0 ? g.custoAlimSoma / g.qtd : 0,
     custoOpMedio: g.qtd > 0 ? g.custoOpSoma / g.qtd : 0,
     custoPorKg: g.ganhoSoma > 0 ? (g.custoAlimSoma + g.custoOpSoma) / g.ganhoSoma : null,
-    consumoConcSoma: g.consumoConcSoma,
-    ganhoConcentradoSoma: g.ganhoConcentradoSoma,
+    consumoGraoSoma: g.consumoGraoSoma,
+    ganhoGraoSoma: g.ganhoGraoSoma,
+    consumoPastoSoma: g.consumoPastoSoma,
+    ganhoPastoSoma: g.ganhoPastoSoma,
     ganhoGmdSoma: g.ganhoGmdSoma,
   }))
 }
@@ -490,7 +505,8 @@ export function agregarComparativoPorCiclo(
 // animais foi bifurcado em vários lotes ao longo do caminho.
 export function totalComparativoPorCiclo(linhasPorCiclo: LinhaComparativoCiclo[]) {
   if (linhasPorCiclo.length < 2) return null
-  let qtd = 0, diasSoma = 0, ganhoSoma = 0, ganhoGmdSoma = 0, custoAlimSoma = 0, custoOpSoma = 0, consumoConcSoma = 0, ganhoConcentradoSoma = 0
+  let qtd = 0, diasSoma = 0, ganhoSoma = 0, ganhoGmdSoma = 0, custoAlimSoma = 0, custoOpSoma = 0
+  let consumoGraoSoma = 0, ganhoGraoSoma = 0, consumoPastoSoma = 0, ganhoPastoSoma = 0
   for (const l of linhasPorCiclo) {
     ganhoGmdSoma += l.ganhoGmdSoma
     qtd += l.qtd
@@ -498,15 +514,18 @@ export function totalComparativoPorCiclo(linhasPorCiclo: LinhaComparativoCiclo[]
     ganhoSoma += l.ganhoMedio * l.qtd
     custoAlimSoma += l.custoAlimMedio * l.qtd
     custoOpSoma += l.custoOpMedio * l.qtd
-    consumoConcSoma += l.consumoConcSoma
-    ganhoConcentradoSoma += l.ganhoConcentradoSoma
+    consumoGraoSoma += l.consumoGraoSoma
+    ganhoGraoSoma += l.ganhoGraoSoma
+    consumoPastoSoma += l.consumoPastoSoma
+    ganhoPastoSoma += l.ganhoPastoSoma
   }
   return {
     qtd,
     diasMedio: qtd > 0 ? diasSoma / qtd : 0,
     ganhoMedio: qtd > 0 ? ganhoSoma / qtd : 0,
     gmdMedio: diasSoma > 0 ? ganhoGmdSoma / diasSoma : 0,
-    conversao: (consumoConcSoma > 0 && ganhoConcentradoSoma > 0) ? consumoConcSoma / ganhoConcentradoSoma : null,
+    conversaoGrao: razaoConversao(consumoGraoSoma, ganhoGraoSoma),
+    conversaoPasto: razaoConversao(consumoPastoSoma, ganhoPastoSoma),
     custoAlimMedio: qtd > 0 ? custoAlimSoma / qtd : 0,
     custoOpMedio: qtd > 0 ? custoOpSoma / qtd : 0,
     custoPorKg: ganhoSoma > 0 ? (custoAlimSoma + custoOpSoma) / ganhoSoma : null,
@@ -532,8 +551,7 @@ export async function carregarVendidosComparativo(userId: string): Promise<Vendi
   // (agrupando os animais vendidos naquela data), reconstruindo o consumo
   // de cada animal até o dia da própria venda dele.
   const datasUnicas = Array.from(new Set(movs.map(m => m.data).filter(Boolean)))
-  const consumoConcPorAnimalData: Record<string, number> = {}
-  const ganhoConcentradoPorAnimalData: Record<string, number> = {}
+  const conversaoPorAnimalData: Record<string, { consumoGraoKg: number; ganhoGraoKg: number; consumoPastoKg: number; ganhoPastoKg: number }> = {}
   const consumoPromise = datasUnicas.length > 0 ? Promise.all(datasUnicas.map(async (data) => {
     const idsNaData = Array.from(new Set(
       movs.filter(m => m.data === data && m.animal_id).map(m => m.animal_id as string)
@@ -543,8 +561,10 @@ export async function carregarVendidosComparativo(userId: string): Promise<Vendi
     for (const id of idsNaData) {
       const r = resultados[id]
       if (r) {
-        consumoConcPorAnimalData[`${id}|${data}`] = r.consumoConcentradoKg
-        ganhoConcentradoPorAnimalData[`${id}|${data}`] = r.ganhoPesoConcentrado
+        conversaoPorAnimalData[`${id}|${data}`] = {
+          consumoGraoKg: r.consumoGraoKg, ganhoGraoKg: r.ganhoGraoKg,
+          consumoPastoKg: r.consumoPastoKg, ganhoPastoKg: r.ganhoPastoKg,
+        }
       }
     }
   })) : Promise.resolve([])
@@ -562,8 +582,10 @@ export async function carregarVendidosComparativo(userId: string): Promise<Vendi
       fornecedorId: fornecedorPorAnimal[m.animal_id] ?? null,
       data: m.data, pesoEntrada: m.animais.peso_entrada as number, dataEntrada: m.animais.data_entrada as string,
       peso: m.peso,
-      consumoConcKg: consumoConcPorAnimalData[`${m.animal_id}|${m.data}`] ?? 0,
-      ganhoConcentradoKg: ganhoConcentradoPorAnimalData[`${m.animal_id}|${m.data}`] ?? 0,
+      consumoGraoKg: conversaoPorAnimalData[`${m.animal_id}|${m.data}`]?.consumoGraoKg ?? 0,
+      ganhoGraoKg: conversaoPorAnimalData[`${m.animal_id}|${m.data}`]?.ganhoGraoKg ?? 0,
+      consumoPastoKg: conversaoPorAnimalData[`${m.animal_id}|${m.data}`]?.consumoPastoKg ?? 0,
+      ganhoPastoKg: conversaoPorAnimalData[`${m.animal_id}|${m.data}`]?.ganhoPastoKg ?? 0,
       custoAtribuido: m.custo_atribuido ?? 0, lucro: m.lucro ?? 0, valor: m.valor ?? 0,
     }))
   return raw
@@ -573,14 +595,14 @@ export function agregarComparativoVendidos(vendidosRaw: VendidoComparativoRaw[],
   const { agruparPor, passaFiltroFornecedor, nomePorLote, nomeFornecedor } = opcoes
   const grupos: Record<string, {
     qtd: number; pesoSoma: number; ganhoSoma: number; diasSoma: number
-    consumoConcSoma: number; ganhoConcentradoSoma: number
+    consumoGraoSoma: number; ganhoGraoSoma: number; consumoPastoSoma: number; ganhoPastoSoma: number
     custoSoma: number; lucroSoma: number; receitaSoma: number
   }> = {}
 
   for (const v of vendidosRaw) {
     if (!passaFiltroFornecedor(v.fornecedorId)) continue
     const chave = agruparPor === 'lote' ? v.loteOrigemId : (v.fornecedorId ?? SEM_FORNECEDOR)
-    const g = grupos[chave] ??= { qtd: 0, pesoSoma: 0, ganhoSoma: 0, diasSoma: 0, consumoConcSoma: 0, ganhoConcentradoSoma: 0, custoSoma: 0, lucroSoma: 0, receitaSoma: 0 }
+    const g = grupos[chave] ??= { qtd: 0, pesoSoma: 0, ganhoSoma: 0, diasSoma: 0, consumoGraoSoma: 0, ganhoGraoSoma: 0, consumoPastoSoma: 0, ganhoPastoSoma: 0, custoSoma: 0, lucroSoma: 0, receitaSoma: 0 }
     const ganho = v.peso - v.pesoEntrada
     const dias = Math.max(0, Math.floor((new Date(v.data).getTime() - new Date(v.dataEntrada).getTime()) / 86400000))
 
@@ -588,8 +610,10 @@ export function agregarComparativoVendidos(vendidosRaw: VendidoComparativoRaw[],
     g.pesoSoma += v.peso
     g.ganhoSoma += ganho
     g.diasSoma += dias
-    g.consumoConcSoma += v.consumoConcKg
-    g.ganhoConcentradoSoma += v.ganhoConcentradoKg
+    g.consumoGraoSoma += v.consumoGraoKg
+    g.ganhoGraoSoma += v.ganhoGraoKg
+    g.consumoPastoSoma += v.consumoPastoKg
+    g.ganhoPastoSoma += v.ganhoPastoKg
     g.custoSoma += v.custoAtribuido
     g.lucroSoma += v.lucro
     g.receitaSoma += v.valor
@@ -603,9 +627,8 @@ export function agregarComparativoVendidos(vendidosRaw: VendidoComparativoRaw[],
     qtd: g.qtd,
     pesoMedioVenda: g.qtd > 0 ? g.pesoSoma / g.qtd : 0,
     gmdMedio: g.diasSoma > 0 ? g.ganhoSoma / g.diasSoma : 0,
-    // Conversão = kg concentrado / kg ganho ATRIBUÍDO ao concentrado (ver
-    // mesma decisão nas outras tabelas deste arquivo).
-    conversao: (g.consumoConcSoma > 0 && g.ganhoConcentradoSoma > 0) ? g.consumoConcSoma / g.ganhoConcentradoSoma : null,
+    conversaoGrao: razaoConversao(g.consumoGraoSoma, g.ganhoGraoSoma),
+    conversaoPasto: razaoConversao(g.consumoPastoSoma, g.ganhoPastoSoma),
     custoPorKg: g.ganhoSoma > 0 ? g.custoSoma / g.ganhoSoma : null,
     lucroTotal: g.lucroSoma,
     margemPct: g.receitaSoma > 0 ? (g.lucroSoma / g.receitaSoma) * 100 : null,
@@ -621,14 +644,16 @@ export function totalComparativoAtivos(ativos: LinhaComparativoAtivo[]) {
   if (ativos.length === 0) return null
   const n = ativos.length
   const custos = ativos.map(l => l.custoPorKg).filter((v): v is number => v != null)
-  const conversoes = ativos.map(l => l.conversao).filter((v): v is number => v != null)
+  const conversoesGrao = ativos.map(l => l.conversaoGrao).filter((v): v is number => v != null)
+  const conversoesPasto = ativos.map(l => l.conversaoPasto).filter((v): v is number => v != null)
   const lucros = ativos.map(l => l.lucroProjetado).filter((v): v is number => v != null)
   const margens = ativos.map(l => l.margemProjetada).filter((v): v is number => v != null)
   return {
     qtd: ativos.reduce((s, l) => s + l.qtd, 0),
     pesoMedio: ativos.reduce((s, l) => s + l.pesoMedio, 0) / n,
     gmdMedio: ativos.reduce((s, l) => s + l.gmdMedio, 0) / n,
-    conversao: conversoes.length > 0 ? conversoes.reduce((s, v) => s + v, 0) / conversoes.length : null,
+    conversaoGrao: conversoesGrao.length > 0 ? conversoesGrao.reduce((s, v) => s + v, 0) / conversoesGrao.length : null,
+    conversaoPasto: conversoesPasto.length > 0 ? conversoesPasto.reduce((s, v) => s + v, 0) / conversoesPasto.length : null,
     custoPorKg: custos.length > 0 ? custos.reduce((s, v) => s + v, 0) / custos.length : null,
     valorCompraTotal: ativos.reduce((s, l) => s + l.valorCompraTotal, 0),
     lucroProjetado: lucros.length > 0 ? lucros.reduce((s, v) => s + v, 0) : null,
@@ -640,13 +665,15 @@ export function totalComparativoVendidos(vendidos: LinhaComparativoVendido[]) {
   if (vendidos.length === 0) return null
   const n = vendidos.length
   const custos = vendidos.map(l => l.custoPorKg).filter((v): v is number => v != null)
-  const conversoes = vendidos.map(l => l.conversao).filter((v): v is number => v != null)
+  const conversoesGrao = vendidos.map(l => l.conversaoGrao).filter((v): v is number => v != null)
+  const conversoesPasto = vendidos.map(l => l.conversaoPasto).filter((v): v is number => v != null)
   const margens = vendidos.map(l => l.margemPct).filter((v): v is number => v != null)
   return {
     qtd: vendidos.reduce((s, l) => s + l.qtd, 0),
     pesoMedioVenda: vendidos.reduce((s, l) => s + l.pesoMedioVenda, 0) / n,
     gmdMedio: vendidos.reduce((s, l) => s + l.gmdMedio, 0) / n,
-    conversao: conversoes.length > 0 ? conversoes.reduce((s, v) => s + v, 0) / conversoes.length : null,
+    conversaoGrao: conversoesGrao.length > 0 ? conversoesGrao.reduce((s, v) => s + v, 0) / conversoesGrao.length : null,
+    conversaoPasto: conversoesPasto.length > 0 ? conversoesPasto.reduce((s, v) => s + v, 0) / conversoesPasto.length : null,
     custoPorKg: custos.length > 0 ? custos.reduce((s, v) => s + v, 0) / custos.length : null,
     lucroTotal: vendidos.reduce((s, l) => s + l.lucroTotal, 0),
     margemPct: margens.length > 0 ? margens.reduce((s, v) => s + v, 0) / margens.length : null,
