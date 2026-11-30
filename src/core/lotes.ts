@@ -114,6 +114,8 @@ export interface RegistrarVendaInput {
   observacoes?: string
   comissoes: Array<{ tipo: 'corretor' | 'operador' | 'outro'; parceiro_id?: string; descricao?: string; percentual: number }>
   encargos: Array<{ descricao: string; base_calculo: 'receita_bruta' | 'valor_fixo'; percentual?: number; valor_fixo?: number }>
+  // Bônus das faixas de peso: só entra na receita quando marcado (padrão: não aplica)
+  aplicar_bonus?: boolean
 }
 
 const TIPO_SAIDA_MOV: Record<SaidaTipo, string> = {
@@ -1929,7 +1931,7 @@ export async function registrarVenda(userId: string, input: RegistrarVendaInput)
     }
     const rendPct = obterRendimento(item.peso, rendimentos as any)
     const pesoCarcaca = item.peso * (rendPct / 100)
-    const bonusPorKg = obterBonus(item.peso, bonus as any)
+    const bonusPorKg = input.aplicar_bonus ? obterBonus(item.peso, bonus as any) : 0
     const valorBonus = pesoCarcaca * bonusPorKg
     return { ...item, rendPct, pesoCarcaca, valorBonus }
   })

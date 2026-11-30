@@ -900,6 +900,7 @@ function PainelProjecao({
   const [preco, setPreco] = useState('')
   const [pctComissao, setPctComissao] = useState('2')
   const [pctEncargo, setPctEncargo] = useState('1.5')
+  const [aplicarBonus, setAplicarBonus] = useState(false)
 
   const resultado = useMemo(() => {
     if (!preco || Number(preco) <= 0) return null
@@ -917,9 +918,9 @@ function PainelProjecao({
       pct_comissao: Number(pctComissao) || 0,
       pct_encargo: Number(pctEncargo) || 0,
       faixas_rendimento: rendimentos.map(f => ({ peso_min: f.peso_min, peso_max: f.peso_max, rendimento_pct: f.rendimento_percentual })),
-      faixas_bonus: bonus.map(f => ({ peso_min: f.peso_min, peso_max: f.peso_max, bonus_kg: f.bonus_por_kg })),
+      faixas_bonus: aplicarBonus ? bonus.map(f => ({ peso_min: f.peso_min, peso_max: f.peso_max, bonus_kg: f.bonus_por_kg })) : [],
     })
-  }, [preco, pctComissao, pctEncargo, pesoMedioAtual, qtdAnimais, gmdReal, custoCompraTotal, custoAlimentacaoAcumulado, ciclosConfig, rendimentos, bonus, calcular])
+  }, [preco, pctComissao, pctEncargo, pesoMedioAtual, qtdAnimais, gmdReal, custoCompraTotal, custoAlimentacaoAcumulado, ciclosConfig, rendimentos, bonus, aplicarBonus, calcular])
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -937,6 +938,13 @@ function PainelProjecao({
           <input className="form-input" type="number" step="0.1" value={pctEncargo} onChange={e => setPctEncargo(e.target.value)} />
         </div>
       </div>
+
+      {bonus.length > 0 && (
+        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+          <input type="checkbox" checked={aplicarBonus} onChange={e => setAplicarBonus(e.target.checked)} />
+          Aplicar bônus das faixas de peso
+        </label>
+      )}
 
       {!preco || Number(preco) <= 0 ? (
         <div style={{ padding: 10, background: 'var(--gray-50)', borderRadius: 8, fontSize: 12, color: 'var(--gray-500)' }}>
@@ -3517,6 +3525,7 @@ function ModalVenda({
   const [destinoTipo, setDestinoTipo] = useState<'corretor' | 'frigorifico' | 'produtor' | ''>('')
   const [observacoes, setObservacoes] = useState('')
   const [pctComissao, setPctComissao] = useState('')
+  const [aplicarBonus, setAplicarBonus] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [resultado, setResultado] = useState<Array<{ animal_id: string; codigo: string; receitaBruta: number; custoTotal: number; lucro: number }> | null>(null)
@@ -3603,6 +3612,7 @@ function ModalVenda({
       destino_tipo: destinoTipo || undefined,
       observacoes: observacoes || undefined,
       comissoes, encargos: [],
+      aplicar_bonus: modo !== 'rendimento_carcaca' && aplicarBonus,
     })
     setSaving(false)
     if (res.error) { setErro(res.error); return }
@@ -3781,6 +3791,18 @@ function ModalVenda({
             <input className="form-input" type="number" step="0.1" value={pctComissao} onChange={e => setPctComissao(e.target.value)} />
           </div>
         </div>
+
+        {modo !== 'rendimento_carcaca' && bonus.length > 0 && (
+          <div className="form-group">
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+              <input type="checkbox" checked={aplicarBonus} onChange={e => setAplicarBonus(e.target.checked)} />
+              Aplicar bônus das faixas de peso
+            </label>
+            <div style={{ fontSize: 11, color: 'var(--gray-400)', marginTop: 4 }}>
+              Soma à receita o bônus por kg de carcaça cadastrado em cada faixa de peso.
+            </div>
+          </div>
+        )}
 
         <div className="form-group">
           <label className="form-label">Observações</label>

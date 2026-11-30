@@ -173,6 +173,7 @@ const esquemaSaida = s.obj({
     percentual: s.num('% da receita bruta', { minimum: 0, maximum: 100 }),
     valor_fixo: s.num('Valor fixo em R$', { minimum: 0 }),
   }, ['descricao', 'base_calculo'])),
+  aplicar_bonus: s.bool('Somar o bônus das faixas de peso à receita (padrão false: sem bônus). Só nos modos peso_proprio e peso_carga'),
 }, ['tipo', 'modo', 'data', 'itens'])
 
 // ─── Ferramentas ───────────────────────────────────────────────────────────────
@@ -684,7 +685,7 @@ export const FERRAMENTAS: Ferramenta[] = [
   E({
     name: 'registrar_saida',
     title: 'Registrar venda ou saída',
-    description: 'Registra venda, abate, transferência ou morte de animais. Calcula receita (com rendimento e bônus das faixas), comissões, encargos, custo de cada animal até a data e lucro, e retira os animais do lote. Confirme os valores com o produtor antes de chamar.',
+    description: 'Registra venda, abate, transferência ou morte de animais. Calcula receita (com rendimento das faixas; bônus das faixas só com aplicar_bonus = true), comissões, encargos, custo de cada animal até a data e lucro, e retira os animais do lote. Confirme os valores com o produtor antes de chamar.',
     inputSchema: esquemaSaida,
     executar: async (a, { userId }) => {
       const res = await lotes.registrarVenda(userId, {
@@ -692,6 +693,7 @@ export const FERRAMENTAS: Ferramenta[] = [
         itens: a.itens.map((i: any) => ({ animal_id: i.animal_id, peso: i.peso, valor: i.valor, precoKgCarcaca: i.preco_kg_carcaca, rendimentoAbatePct: i.rendimento_abate_pct })),
         valor_total: a.valor_total, destino_tipo: a.destino_tipo, destino_id: a.destino_id, observacoes: a.observacoes,
         comissoes: a.comissoes ?? [], encargos: a.encargos ?? [],
+        aplicar_bonus: a.aplicar_bonus === true,
       })
       falhou(res)
       return { ok: true, saida: (res as { saidaGrupo?: unknown }).saidaGrupo, por_animal: (res as { resultadoPorAnimal?: unknown }).resultadoPorAnimal }
