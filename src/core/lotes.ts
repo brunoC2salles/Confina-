@@ -116,6 +116,19 @@ export interface RegistrarVendaInput {
   encargos: Array<{ descricao: string; base_calculo: 'receita_bruta' | 'valor_fixo'; percentual?: number; valor_fixo?: number }>
   // Bônus das faixas de peso: só entra na receita quando marcado (padrão: não aplica)
   aplicar_bonus?: boolean
+  // Faixas de bônus desta venda (valores do frigorífico). Sem elas, usa as faixas cadastradas.
+  bonus_faixas?: Array<{ peso_min: number; peso_max: number; valor: number }>
+  // Base de cálculo do bônus: por kg de carcaça (padrão), kg vivo, arroba de carcaça (15 kg) ou valor fixo por cabeça
+  bonus_base?: BonusBase
+}
+
+export type BonusBase = 'kg_carcaca' | 'kg_vivo' | 'arroba' | 'cabeca'
+
+export function calcularValorBonus(pesoVivo: number, pesoCarcaca: number, valorFaixa: number, base: BonusBase = 'kg_carcaca'): number {
+  if (base === 'kg_vivo') return pesoVivo * valorFaixa
+  if (base === 'arroba') return (pesoCarcaca / 15) * valorFaixa
+  if (base === 'cabeca') return valorFaixa
+  return pesoCarcaca * valorFaixa
 }
 
 const TIPO_SAIDA_MOV: Record<SaidaTipo, string> = {
@@ -1918,7 +1931,9 @@ export async function registrarVenda(userId: string, input: RegistrarVendaInput)
   }
 
   const rendimentos = (rendData ?? []) as Array<{ peso_min: number; peso_max: number; rendimento_percentual: number }>
-  const bonus = (bonusData ?? []) as Array<{ peso_min: number; peso_max: number; bonus_por_kg: number }>
+  const bonus = input.bonus_faixas
+    ? input.bonus_faixas.map(f => ({ peso_min: f.peso_min, peso_max: f.peso_max, bonus_por_kg: f.valor }))
+    : (bonusData ?? []) as Array<{ peso_min: number; peso_max: number; bonus_por_kg: number }>
 
   const porAnimal = input.itens.map(item => {
     // No modo rendimento_carcaca o rendimento é o real, informado pelo produtor
@@ -1931,8 +1946,8 @@ export async function registrarVenda(userId: string, input: RegistrarVendaInput)
     }
     const rendPct = obterRendimento(item.peso, rendimentos as any)
     const pesoCarcaca = item.peso * (rendPct / 100)
-    const bonusPorKg = input.aplicar_bonus ? obterBonus(item.peso, bonus as any) : 0
-    const valorBonus = pesoCarcaca * bonusPorKg
+    const valorFaixa = input.aplicar_bonus ? obterBonus(item.peso, bonus as any) : 0
+    const valorBonus = calcularValorBonus(item.peso, pesoCarcaca, valorFaixa, input.bonus_base)
     return { ...item, rendPct, pesoCarcaca, valorBonus }
   })
 

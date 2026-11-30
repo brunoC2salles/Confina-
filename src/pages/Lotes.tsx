@@ -5,6 +5,7 @@ import {
   useMovimentacoesLote, buscarPorIds,
   type CriarLoteInput, type CicloInput, type LinhaAnimalInput, type CompraInput, type CriarAnimaisInput,
   type MovimentacaoGrupoLote, type PesagemNaTroca, type CustoOperacionalComQtd,
+  type BonusBase, calcularValorBonus,
 } from '@/hooks/useLotes'
 import { useDietas } from '@/hooks/useDietas'
 import { useFaixas } from '@/hooks/useFaixas'
@@ -3526,6 +3527,8 @@ function ModalVenda({
   const [observacoes, setObservacoes] = useState('')
   const [pctComissao, setPctComissao] = useState('')
   const [aplicarBonus, setAplicarBonus] = useState(false)
+  const [bonusBase, setBonusBase] = useState<BonusBase>('kg_carcaca')
+  const [faixasBonusVenda, setFaixasBonusVenda] = useState<Array<{ peso_min: string; peso_max: string; valor: string }>>([])
   const [erro, setErro] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [resultado, setResultado] = useState<Array<{ animal_id: string; codigo: string; receitaBruta: number; custoTotal: number; lucro: number }> | null>(null)
@@ -3576,8 +3579,38 @@ function ModalVenda({
     return s + peso * (rend / 100)
   }, 0)
 
+  const alternarBonus = (marcado: boolean) => {
+    setAplicarBonus(marcado)
+    if (marcado && faixasBonusVenda.length === 0) {
+      setFaixasBonusVenda(bonus.length > 0
+        ? bonus.map(f => ({ peso_min: String(f.peso_min), peso_max: String(f.peso_max), valor: String(f.bonus_por_kg) }))
+        : [{ peso_min: '', peso_max: '', valor: '' }])
+    }
+  }
+  const editarFaixaBonus = (i: number, campo: 'peso_min' | 'peso_max' | 'valor', v: string) =>
+    setFaixasBonusVenda(fs => fs.map((f, j) => j === i ? { ...f, [campo]: v } : f))
+  const faixasBonusNum = faixasBonusVenda
+    .filter(f => f.peso_min !== '' && f.peso_max !== '' && f.valor !== '')
+    .map(f => ({ peso_min: Number(f.peso_min), peso_max: Number(f.peso_max), valor: Number(f.valor) }))
+  const usaBonus = aplicarBonus && modo !== 'rendimento_carcaca'
+  const totalBonusPrevisto = usaBonus ? animaisSelecionadosObj.reduce((s, a) => {
+    const peso = Number(pesos[a.id]) || 0
+    const faixa = faixasBonusNum.find(f => peso >= f.peso_min && peso <= f.peso_max)
+    if (!faixa) return s
+    return s + calcularValorBonus(peso, peso * (obterRendimento(peso, rendimentos) / 100), faixa.valor, bonusBase)
+  }, 0) : 0
+
   const validar = (): string | null => {
     if (selecionados.size === 0) return 'Selecione ao menos um animal'
+    if (usaBonus) {
+      for (const f of faixasBonusVenda) {
+        const vazio = f.peso_min === '' && f.peso_max === '' && f.valor === ''
+        if (vazio) continue
+        if (f.peso_min === '' || f.peso_max === '' || f.valor === '') return 'Preencha peso mínimo, máximo e valor de cada faixa de bônus'
+        if (Number(f.peso_max) < Number(f.peso_min)) return 'Em uma faixa de bônus, o peso máximo está menor que o mínimo'
+        if (Number(f.valor) < 0) return 'O valor do bônus não pode ser negativo'
+      }
+    }
     for (const a of animaisSelecionadosObj) {
       if (!pesos[a.id] || Number(pesos[a.id]) <= 0) return `Informe o peso de ${a.codigo}`
       if (modo === 'peso_proprio' && (!valoresIndividuais[a.id] || Number(valoresIndividuais[a.id]) < 0)) {
@@ -3612,7 +3645,9 @@ function ModalVenda({
       destino_tipo: destinoTipo || undefined,
       observacoes: observacoes || undefined,
       comissoes, encargos: [],
-      aplicar_bonus: modo !== 'rendimento_carcaca' && aplicarBonus,
+      aplicar_bonus: usaBonus,
+      bonus_base: usaBonus ? bonusBase : undefined,
+      bonus_faixas: usaBonus ? faixasBonusNum : undefined,
     })
     setSaving(false)
     if (res.error) { setErro(res.error); return }
@@ -3792,15 +3827,48 @@ function ModalVenda({
           </div>
         </div>
 
-        {modo !== 'rendimento_carcaca' && bonus.length > 0 && (
+        {modo !== 'rendimento_carcaca' && (
           <div className="form-group">
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
-              <input type="checkbox" checked={aplicarBonus} onChange={e => setAplicarBonus(e.target.checked)} />
-              Aplicar bônus das faixas de peso
+              <input type="checkbox" checked={aplicarBonus} onChange={e => alternarBonus(e.target.checked)} />
+              Aplicar bônus por faixa de peso
             </label>
-            <div style={{ fontSize: 11, color: 'var(--gray-400)', marginTop: 4 }}>
-              Soma à receita o bônus por kg de carcaça cadastrado em cada faixa de peso.
-            </div>
+            {aplicarBonus && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+                <div>
+                  <label className="form-label">Base do bônus</label>
+                  <select className="form-input" value={bonusBase} onChange={e => setBonusBase(e.target.value as BonusBase)}>
+                    <option value="kg_carcaca">R$ por kg de carcaça</option>
+                    <option value="kg_vivo">R$ por kg vivo</option>
+                    <option value="arroba">R$ por arroba (15 kg de carcaça)</option>
+                    <option value="cabeca">R$ fixo por cabeça</option>
+                  </select>
+                </div>
+                <div className="table-wrap">
+                  <table>
+                    <thead><tr><th>Peso vivo mín. (kg)</th><th>Peso vivo máx. (kg)</th><th>Bônus (R$)</th><th></th></tr></thead>
+                    <tbody>
+                      {faixasBonusVenda.map((f, i) => (
+                        <tr key={i}>
+                          <td><input className="form-input" type="number" step="1" value={f.peso_min} onChange={e => editarFaixaBonus(i, 'peso_min', e.target.value)} /></td>
+                          <td><input className="form-input" type="number" step="1" value={f.peso_max} onChange={e => editarFaixaBonus(i, 'peso_max', e.target.value)} /></td>
+                          <td><input className="form-input" type="number" step="0.01" value={f.valor} onChange={e => editarFaixaBonus(i, 'valor', e.target.value)} /></td>
+                          <td><button type="button" className="btn btn-ghost btn-sm" onClick={() => setFaixasBonusVenda(fs => fs.filter((_, j) => j !== i))}>Remover</button></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }}
+                  onClick={() => setFaixasBonusVenda(fs => [...fs, { peso_min: '', peso_max: '', valor: '' }])}>
+                  Adicionar faixa
+                </button>
+                <div style={{ fontSize: 11, color: 'var(--gray-400)' }}>
+                  Valores só desta venda, preenchidos com as faixas cadastradas. Ajuste conforme o frigorífico.
+                  {selecionados.size > 0 && <> Bônus previsto: <strong>{fmt(totalBonusPrevisto)}</strong>.</>}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

@@ -174,6 +174,12 @@ const esquemaSaida = s.obj({
     valor_fixo: s.num('Valor fixo em R$', { minimum: 0 }),
   }, ['descricao', 'base_calculo'])),
   aplicar_bonus: s.bool('Somar o bônus das faixas de peso à receita (padrão false: sem bônus). Só nos modos peso_proprio e peso_carga'),
+  bonus_base: s.opcoes('Base do bônus: kg_carcaca (padrão), kg_vivo, arroba (de carcaça, 15 kg) ou cabeca (valor fixo por animal)', ['kg_carcaca', 'kg_vivo', 'arroba', 'cabeca']),
+  bonus_faixas: s.lista('Faixas de bônus desta venda (valores do frigorífico). Sem elas, usa as faixas cadastradas. A faixa é escolhida pelo peso vivo', s.obj({
+    peso_min: s.num('Peso vivo mínimo (kg)', { minimum: 0 }),
+    peso_max: s.num('Peso vivo máximo (kg)', { minimum: 0 }),
+    valor: s.num('Valor do bônus na base escolhida (R$)', { minimum: 0 }),
+  }, ['peso_min', 'peso_max', 'valor'])),
 }, ['tipo', 'modo', 'data', 'itens'])
 
 // ─── Ferramentas ───────────────────────────────────────────────────────────────
@@ -694,6 +700,7 @@ export const FERRAMENTAS: Ferramenta[] = [
         valor_total: a.valor_total, destino_tipo: a.destino_tipo, destino_id: a.destino_id, observacoes: a.observacoes,
         comissoes: a.comissoes ?? [], encargos: a.encargos ?? [],
         aplicar_bonus: a.aplicar_bonus === true,
+        bonus_base: a.bonus_base, bonus_faixas: a.bonus_faixas,
       })
       falhou(res)
       return { ok: true, saida: (res as { saidaGrupo?: unknown }).saidaGrupo, por_animal: (res as { resultadoPorAnimal?: unknown }).resultadoPorAnimal }
