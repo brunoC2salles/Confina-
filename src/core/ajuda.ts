@@ -90,7 +90,7 @@ export const SECOES_AJUDA: SecaoAjuda[] = [
     dicas: [
       'A aba "Com animais ativos" mostra números projetados. A aba "Com vendas registradas" mostra o resultado realizado.',
       'Informe preço esperado (R$/kg vivo), % comissão e % encargo para ver o lucro e a margem projetados.',
-      'A conversão é calculada como concentrado consumido dividido pelo ganho de peso.',
+      'A conversão é calculada como concentrado consumido dividido pelo ganho de peso das etapas com concentrado, considerando só a parte do ganho que a dieta atribui ao concentrado (GMD do concentrado / GMD total). Etapas só de pasto ficam fora.',
       'Em "Agrupar por", escolha Fornecedor para comparar a origem dos animais. Em "Ver por ciclo", veja o custo e o ganho médios só daquele período.',
     ],
   },

@@ -209,7 +209,7 @@ export default function Comparativo() {
 
   return (
     <div className="page">
-      <PageHeader title="Comparativo de lotes" subtitle="Lotes lado a lado — peso médio, GMD, conversão do grão e do pasto, custo/kg ganho, lucro e margem" />
+      <PageHeader title="Comparativo de lotes" subtitle="Lotes lado a lado — peso médio, GMD, conversão, custo/kg ganho, lucro e margem" />
 
       <div className="tabs">
         <button className={`tab-btn${tab === 'ativos' ? ' active' : ''}`} onClick={() => setTab('ativos')}>Com animais ativos</button>
@@ -298,8 +298,7 @@ export default function Comparativo() {
                     <SortableTh<LinhaPorCiclo> label="Dias (ciclo)" columnKey="diasMedio" sort={sortPorCiclo} onSort={toggleSortPorCiclo} />
                     <SortableTh<LinhaPorCiclo> label="Ganho de peso (ciclo)" columnKey="ganhoMedio" sort={sortPorCiclo} onSort={toggleSortPorCiclo} />
                     <SortableTh<LinhaPorCiclo> label="GMD (ciclo)" columnKey="gmdMedio" sort={sortPorCiclo} onSort={toggleSortPorCiclo} />
-                    <SortableTh<LinhaPorCiclo> label="Conversão grão" columnKey="conversaoGrao" sort={sortPorCiclo} onSort={toggleSortPorCiclo} />
-                    <SortableTh<LinhaPorCiclo> label="Conversão pasto" columnKey="conversaoPasto" sort={sortPorCiclo} onSort={toggleSortPorCiclo} />
+                    <SortableTh<LinhaPorCiclo> label="Conversão" columnKey="conversao" sort={sortPorCiclo} onSort={toggleSortPorCiclo} />
                     <SortableTh<LinhaPorCiclo> label="Custo alimentação" columnKey="custoAlimMedio" sort={sortPorCiclo} onSort={toggleSortPorCiclo} />
                     <SortableTh<LinhaPorCiclo> label="Custo operacional" columnKey="custoOpMedio" sort={sortPorCiclo} onSort={toggleSortPorCiclo} />
                     <SortableTh<LinhaPorCiclo> label="Custo/kg ganho" columnKey="custoPorKg" sort={sortPorCiclo} onSort={toggleSortPorCiclo} />
@@ -313,8 +312,7 @@ export default function Comparativo() {
                       <td>{fmtNum(l.diasMedio, 1)}</td>
                       <td>{fmtNum(l.ganhoMedio, 1)} kg</td>
                       <td>{fmtNum(l.gmdMedio, 2)} kg/dia</td>
-                      <td>{l.conversaoGrao != null ? `${fmtNum(l.conversaoGrao, 2)} kg/kg` : '—'}</td>
-                      <td>{l.conversaoPasto != null ? `${fmtNum(l.conversaoPasto, 2)} kg/kg` : '—'}</td>
+                      <td>{l.conversao != null ? `${fmtNum(l.conversao, 2)} kg/kg` : '—'}</td>
                       <td>{fmt(l.custoAlimMedio)}</td>
                       <td>{fmt(l.custoOpMedio)}</td>
                       <td>{l.custoPorKg != null ? `${fmt(l.custoPorKg)}/kg` : '—'}</td>
@@ -329,8 +327,7 @@ export default function Comparativo() {
                       <td>{fmtNum(totalPorCiclo.diasMedio, 1)}</td>
                       <td>{fmtNum(totalPorCiclo.ganhoMedio, 1)} kg</td>
                       <td>{fmtNum(totalPorCiclo.gmdMedio, 2)} kg/dia</td>
-                      <td>{totalPorCiclo.conversaoGrao != null ? `${fmtNum(totalPorCiclo.conversaoGrao, 2)} kg/kg` : '—'}</td>
-                      <td>{totalPorCiclo.conversaoPasto != null ? `${fmtNum(totalPorCiclo.conversaoPasto, 2)} kg/kg` : '—'}</td>
+                      <td>{totalPorCiclo.conversao != null ? `${fmtNum(totalPorCiclo.conversao, 2)} kg/kg` : '—'}</td>
                       <td>{fmt(totalPorCiclo.custoAlimMedio)}</td>
                       <td>{fmt(totalPorCiclo.custoOpMedio)}</td>
                       <td>{totalPorCiclo.custoPorKg != null ? `${fmt(totalPorCiclo.custoPorKg)}/kg` : '—'}</td>
@@ -361,8 +358,7 @@ export default function Comparativo() {
                   <SortableTh<LinhaAtivo> label="Animais" columnKey="qtd" sort={sortAtivos} onSort={toggleSortAtivos} />
                   <SortableTh<LinhaAtivo> label="Peso médio" columnKey="pesoMedio" sort={sortAtivos} onSort={toggleSortAtivos} />
                   <SortableTh<LinhaAtivo> label="GMD" columnKey="gmdMedio" sort={sortAtivos} onSort={toggleSortAtivos} />
-                  <SortableTh<LinhaAtivo> label="Conversão grão" columnKey="conversaoGrao" sort={sortAtivos} onSort={toggleSortAtivos} />
-                  <SortableTh<LinhaAtivo> label="Conversão pasto" columnKey="conversaoPasto" sort={sortAtivos} onSort={toggleSortAtivos} />
+                  <SortableTh<LinhaAtivo> label="Conversão" columnKey="conversao" sort={sortAtivos} onSort={toggleSortAtivos} />
                   <SortableTh<LinhaAtivo> label="Custo/kg ganho" columnKey="custoPorKg" sort={sortAtivos} onSort={toggleSortAtivos} />
                   <SortableTh<LinhaAtivo> label="Valor investido" columnKey="valorCompraTotal" sort={sortAtivos} onSort={toggleSortAtivos} />
                   <SortableTh<LinhaAtivo> label="Lucro projetado" columnKey="lucroProjetado" sort={sortAtivos} onSort={toggleSortAtivos} />
@@ -376,8 +372,7 @@ export default function Comparativo() {
                     <td>{l.qtd}</td>
                     <td>{fmtNum(l.pesoMedio, 1)} kg</td>
                     <td>{fmtNum(l.gmdMedio, 2)} kg/dia</td>
-                    <td>{l.conversaoGrao != null ? `${fmtNum(l.conversaoGrao, 2)} kg/kg` : '—'}</td>
-                    <td>{l.conversaoPasto != null ? `${fmtNum(l.conversaoPasto, 2)} kg/kg` : '—'}</td>
+                    <td>{l.conversao != null ? `${fmtNum(l.conversao, 2)} kg/kg` : '—'}</td>
                     <td>{l.custoPorKg != null ? `${fmt(l.custoPorKg)}/kg` : '—'}</td>
                     <td>{fmt(l.valorCompraTotal)}</td>
                     <td style={{ color: l.lucroProjetado == null ? undefined : l.lucroProjetado >= 0 ? '#2e7d32' : '#b91c1c' }}>
@@ -394,8 +389,7 @@ export default function Comparativo() {
                     <td>{totalAtivos.qtd}</td>
                     <td>{fmtNum(totalAtivos.pesoMedio, 1)} kg</td>
                     <td>{fmtNum(totalAtivos.gmdMedio, 2)} kg/dia</td>
-                    <td>{totalAtivos.conversaoGrao != null ? `${fmtNum(totalAtivos.conversaoGrao, 2)} kg/kg` : '—'}</td>
-                    <td>{totalAtivos.conversaoPasto != null ? `${fmtNum(totalAtivos.conversaoPasto, 2)} kg/kg` : '—'}</td>
+                    <td>{totalAtivos.conversao != null ? `${fmtNum(totalAtivos.conversao, 2)} kg/kg` : '—'}</td>
                     <td>{totalAtivos.custoPorKg != null ? `${fmt(totalAtivos.custoPorKg)}/kg` : '—'}</td>
                     <td>{fmt(totalAtivos.valorCompraTotal)}</td>
                     <td style={{ color: totalAtivos.lucroProjetado == null ? undefined : totalAtivos.lucroProjetado >= 0 ? '#2e7d32' : '#b91c1c' }}>
@@ -418,8 +412,7 @@ export default function Comparativo() {
                   <SortableTh<LinhaVendido> label="Animais vendidos" columnKey="qtd" sort={sortVendidos} onSort={toggleSortVendidos} />
                   <SortableTh<LinhaVendido> label="Peso médio na venda" columnKey="pesoMedioVenda" sort={sortVendidos} onSort={toggleSortVendidos} />
                   <SortableTh<LinhaVendido> label="GMD" columnKey="gmdMedio" sort={sortVendidos} onSort={toggleSortVendidos} />
-                  <SortableTh<LinhaVendido> label="Conversão grão" columnKey="conversaoGrao" sort={sortVendidos} onSort={toggleSortVendidos} />
-                  <SortableTh<LinhaVendido> label="Conversão pasto" columnKey="conversaoPasto" sort={sortVendidos} onSort={toggleSortVendidos} />
+                  <SortableTh<LinhaVendido> label="Conversão" columnKey="conversao" sort={sortVendidos} onSort={toggleSortVendidos} />
                   <SortableTh<LinhaVendido> label="Custo/kg ganho" columnKey="custoPorKg" sort={sortVendidos} onSort={toggleSortVendidos} />
                   <SortableTh<LinhaVendido> label="Lucro total" columnKey="lucroTotal" sort={sortVendidos} onSort={toggleSortVendidos} />
                   <SortableTh<LinhaVendido> label="Margem" columnKey="margemPct" sort={sortVendidos} onSort={toggleSortVendidos} />
@@ -433,8 +426,7 @@ export default function Comparativo() {
                     <td>{l.qtd}</td>
                     <td>{fmtNum(l.pesoMedioVenda, 1)} kg</td>
                     <td>{fmtNum(l.gmdMedio, 2)} kg/dia</td>
-                    <td>{l.conversaoGrao != null ? `${fmtNum(l.conversaoGrao, 2)} kg/kg` : '—'}</td>
-                    <td>{l.conversaoPasto != null ? `${fmtNum(l.conversaoPasto, 2)} kg/kg` : '—'}</td>
+                    <td>{l.conversao != null ? `${fmtNum(l.conversao, 2)} kg/kg` : '—'}</td>
                     <td>{l.custoPorKg != null ? `${fmt(l.custoPorKg)}/kg` : '—'}</td>
                     <td style={{ color: l.lucroTotal >= 0 ? '#2e7d32' : '#b91c1c' }}>{fmt(l.lucroTotal)}</td>
                     <td>{l.margemPct != null ? `${fmtNum(l.margemPct, 1)}%` : '—'}</td>
@@ -449,8 +441,7 @@ export default function Comparativo() {
                     <td>{totalVendidos.qtd}</td>
                     <td>{fmtNum(totalVendidos.pesoMedioVenda, 1)} kg</td>
                     <td>{fmtNum(totalVendidos.gmdMedio, 2)} kg/dia</td>
-                    <td>{totalVendidos.conversaoGrao != null ? `${fmtNum(totalVendidos.conversaoGrao, 2)} kg/kg` : '—'}</td>
-                    <td>{totalVendidos.conversaoPasto != null ? `${fmtNum(totalVendidos.conversaoPasto, 2)} kg/kg` : '—'}</td>
+                    <td>{totalVendidos.conversao != null ? `${fmtNum(totalVendidos.conversao, 2)} kg/kg` : '—'}</td>
                     <td>{totalVendidos.custoPorKg != null ? `${fmt(totalVendidos.custoPorKg)}/kg` : '—'}</td>
                     <td style={{ color: totalVendidos.lucroTotal >= 0 ? '#2e7d32' : '#b91c1c' }}>{fmt(totalVendidos.lucroTotal)}</td>
                     <td>{totalVendidos.margemPct != null ? `${fmtNum(totalVendidos.margemPct, 1)}%` : '—'}</td>

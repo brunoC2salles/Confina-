@@ -1688,13 +1688,14 @@ export async function construirContextoCusto(userId: string, animalIds: string[]
     const dietaIds = Array.from(new Set(ciclos.map(c => c.dieta_id).filter((x): x is string => !!x)))
     if (dietaIds.length > 0) {
       const [{ data: dietasData }, { data: historicoData }] = await Promise.all([
-        supabase.from('dietas').select('id, pct_consumo_pv_ms, pct_concentrado, gmd_esperado_concentrado, custo_manual_ativo, custo_manual_valor, custo_manual_unidade').in('id', dietaIds),
+        supabase.from('dietas').select('id, pct_consumo_pv_ms, pct_concentrado, gmd_esperado, gmd_esperado_concentrado, custo_manual_ativo, custo_manual_valor, custo_manual_unidade').in('id', dietaIds),
         supabase.from('dietas_historico_custo').select('dieta_id, custo_kg_ms, vigente_desde, vigente_ate').in('dieta_id', dietaIds),
       ])
       for (const d of (dietasData ?? []) as Array<{
         id: string
         pct_consumo_pv_ms: number | null
         pct_concentrado: number | null
+        gmd_esperado: number | null
         gmd_esperado_concentrado: number | null
         custo_manual_ativo: boolean
         custo_manual_valor: number | null
@@ -1709,6 +1710,7 @@ export async function construirContextoCusto(userId: string, animalIds: string[]
         dietas[d.id] = {
           pct_consumo_pv_ms: d.pct_consumo_pv_ms,
           pct_concentrado: d.pct_concentrado,
+          gmd_esperado: d.gmd_esperado,
           gmd_esperado_concentrado: d.gmd_esperado_concentrado,
           historico: [],
           custoManualAtivo: d.custo_manual_ativo,
@@ -1716,7 +1718,7 @@ export async function construirContextoCusto(userId: string, animalIds: string[]
         }
       }
       for (const h of (historicoData ?? []) as Array<{ dieta_id: string; custo_kg_ms: number | null; vigente_desde: string; vigente_ate: string | null }>) {
-        if (!dietas[h.dieta_id]) dietas[h.dieta_id] = { pct_consumo_pv_ms: null, pct_concentrado: null, gmd_esperado_concentrado: null, historico: [], custoManualAtivo: false, custoManualValorPorKg: null }
+        if (!dietas[h.dieta_id]) dietas[h.dieta_id] = { pct_consumo_pv_ms: null, pct_concentrado: null, gmd_esperado: null, gmd_esperado_concentrado: null, historico: [], custoManualAtivo: false, custoManualValorPorKg: null }
         dietas[h.dieta_id].historico.push({ custo_kg_ms: h.custo_kg_ms, vigente_desde: h.vigente_desde, vigente_ate: h.vigente_ate })
       }
       for (const d of Object.values(dietas)) {
